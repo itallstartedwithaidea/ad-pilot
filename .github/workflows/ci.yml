@@ -212,27 +212,38 @@ jobs:
       - name: Install matching ChromeDriver
         run: php artisan dusk:chrome-driver --detect
 
-      - name: Start Laravel development server
-        run: |
-          set -euo pipefail
-          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel-serve.log 2>&1 &
-          echo $! > /tmp/laravel-serve.pid
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8000/ping >/dev/null; then
-              echo "Laravel server is ready"
-              exit 0
-            fi
-            sleep 1
-          done
-          echo "Laravel server failed to start" >&2
-          cat /tmp/laravel-serve.log >&2 || true
-          exit 1
-
-      - name: Run Laravel Dusk E2E suite
-        run: php artisan dusk
+      - name: Start Laravel server, run Dusk E2E suite
         env:
           APP_URL: http://127.0.0.1:8000
           DUSK_DRIVER_URL: http://127.0.0.1:9515
+        run: |
+          set -euo pipefail
+
+          # Keep the server alive across this step (and later steps) on GHA runners.
+          nohup php artisan serve --host=127.0.0.1 --port=8000 --no-reload \
+            > /tmp/laravel-serve.log 2>&1 &
+          echo $! > /tmp/laravel-serve.pid
+          disown || true
+
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
+              echo "Laravel server is ready (pid=$(cat /tmp/laravel-serve.pid))"
+              break
+            fi
+            if ! kill -0 "$(cat /tmp/laravel-serve.pid)" 2>/dev/null; then
+              echo "Laravel server process exited early" >&2
+              cat /tmp/laravel-serve.log >&2 || true
+              exit 1
+            fi
+            if [ "$i" -eq 60 ]; then
+              echo "Laravel server failed to become ready" >&2
+              cat /tmp/laravel-serve.log >&2 || true
+              exit 1
+            fi
+            sleep 1
+          done
+
+          php artisan dusk
 
       - name: Upload Dusk failure artifacts
         if: failure()
@@ -253,11 +264,24 @@ jobs:
       - name: Ensure Laravel server is still running
         run: |
           set -euo pipefail
-          if ! curl -fsS http://127.0.0.1:8000/ping >/dev/null; then
-            php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel-serve.log 2>&1 &
+          if ! curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
+            echo "Restarting Laravel server for k6..."
+            nohup php artisan serve --host=127.0.0.1 --port=8000 --no-reload \
+              > /tmp/laravel-serve.log 2>&1 &
             echo $! > /tmp/laravel-serve.pid
-            sleep 3
+            disown || true
+            for i in $(seq 1 30); do
+              if curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
+                echo "Laravel server is ready"
+                exit 0
+              fi
+              sleep 1
+            done
+            echo "Laravel server failed to restart" >&2
+            cat /tmp/laravel-serve.log >&2 || true
+            exit 1
           fi
+          echo "Laravel server still healthy"
           curl -fsS http://127.0.0.1:8000/ping
 
       - name: Run k6 load test
@@ -271,3 +295,4 @@ jobs:
           if [ -f /tmp/laravel-serve.pid ]; then
             kill "$(cat /tmp/laravel-serve.pid)" || true
           fi
+          pkill -f "artisan serve --host=127.0.0.1 --port=8000" || true
