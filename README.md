@@ -4,7 +4,7 @@
 
 [![CI Pipeline](https://img.shields.io/github/actions/workflow/status/yousefbzaqout/ad-pilot/ci.yml?branch=main&label=CI)](https://github.com/yousefbzaqout/ad-pilot/actions/workflows/ci.yml)
 [![Laravel](https://img.shields.io/badge/Laravel-13.x-FF2D20?logo=laravel&logoColor=white)](https://laravel.com)
-[![PHP](https://img.shields.io/badge/PHP-8.3+-777BB4?logo=php&logoColor=white)](https://www.php.net)
+[![PHP](https://img.shields.io/badge/PHP-8.4+-777BB4?logo=php&logoColor=white)](https://www.php.net)
 [![Filament](https://img.shields.io/badge/Filament-v3-FDAE4B)](https://filamentphp.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Coverage](https://img.shields.io/badge/coverage-tracked-informational)](https://github.com/your-org/ad-pilot/actions)
@@ -35,7 +35,7 @@ Built with **Laravel**, **Filament PHP**, **PostgreSQL**, **Redis/Horizon**, and
 
 | Layer | Technology |
 | --- | --- |
-| Application | Laravel 13.x, PHP 8.3+ |
+| Application | Laravel 13.x, PHP 8.4+ (lockfile; `composer.json` allows ^8.3) |
 | Admin UI | Filament v3, Livewire, Blade, Tailwind CSS |
 | Data | PostgreSQL 18 (Sail) / 16 (CI), JSONB payloads |
 | Async | Redis, Laravel Horizon |
@@ -52,7 +52,7 @@ Built with **Laravel**, **Filament PHP**, **PostgreSQL**, **Redis/Horizon**, and
 
 - Docker & Docker Compose
 - Git
-- (Optional) local PHP 8.3+ and Composer for installing dependencies before Sail boots
+- (Optional) local PHP 8.4+ and Composer for installing dependencies before Sail boots
 
 ### Installation
 
