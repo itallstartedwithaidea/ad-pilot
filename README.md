@@ -1,58 +1,130 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# AdPilot
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+**AI-driven multi-platform campaign & ad management SaaS** — unify analytics, generate creatives with AI, apply smart recommendations, and connect Google Ads / social accounts from a Filament admin.
 
-## About Laravel
+[![CI Pipeline](https://img.shields.io/github/actions/workflow/status/yousefbzaqout/ad-pilot/ci.yml?branch=main&label=CI)](https://github.com/yousefbzaqout/ad-pilot/actions/workflows/ci.yml)
+[![Laravel](https://img.shields.io/badge/Laravel-13.x-FF2D20?logo=laravel&logoColor=white)](https://laravel.com)
+[![PHP](https://img.shields.io/badge/PHP-8.3+-777BB4?logo=php&logoColor=white)](https://www.php.net)
+[![Filament](https://img.shields.io/badge/Filament-v3-FDAE4B)](https://filamentphp.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Coverage](https://img.shields.io/badge/coverage-tracked-informational)](https://github.com/your-org/ad-pilot/actions)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Overview
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+AdPilot is an enterprise-oriented **AI content, analytics, and workflow automation platform** for paid social and search. Teams connect ad accounts, generate and approve AI-assisted posts/campaigns, monitor performance in a unified dashboard, and act on structured optimization recommendations — with human-in-the-loop controls for anything that publishes or spends budget.
 
-## Learning Laravel
+Built with **Laravel**, **Filament PHP**, **PostgreSQL**, **Redis/Horizon**, and a driver-based AI/platform abstraction (OpenRouter / Anthropic, Google Ads, and sandbox social connectors).
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+---
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+## Key Features
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+- **Unified analytics dashboard** — spend, impressions, ROAS, and campaign health across connected platforms
+- **AI campaign / post generation** — prompt-driven creatives via Horizon jobs with quota-aware plans
+- **Smart recommendations** — structured apply/dismiss flows (`PAUSE_CAMPAIGN`, `ADJUST_BUDGET`, creative-only)
+- **OAuth & sandbox account linking** — Google Ads customer selection, LinkedIn OAuth, sandbox connectors for X/YouTube/TikTok/Snapchat
+- **Human-in-the-loop AI actions** — draft → approval → queued execution state machine
+- **Filament admin panel** — Connected Accounts, Ad Campaigns, AI Actions, AI Reports, Recommendations
+- **Production QA** — PHPUnit (parallel), Laravel Dusk E2E, k6 load tests, GitHub Actions CI
 
-## Agentic Development
+---
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Application | Laravel 13.x, PHP 8.3+ |
+| Admin UI | Filament v3, Livewire, Blade, Tailwind CSS |
+| Data | PostgreSQL 18 (Sail) / 16 (CI), JSONB payloads |
+| Async | Redis, Laravel Horizon |
+| AI | Driver pattern — OpenRouter, Anthropic, Fake (tests) |
+| Ads / Social | Google Ads API, Socialite OAuth, sandbox drivers |
+| Quality | PHPUnit + ParaTest, Laravel Dusk, k6 |
+| DevOps | Docker / Laravel Sail, GitHub Actions |
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- Docker & Docker Compose
+- Git
+- (Optional) local PHP 8.3+ and Composer for installing dependencies before Sail boots
+
+### Installation
 
 ```bash
-composer require laravel/boost --dev
+git clone https://github.com/yousefbzaqout/ad-pilot.git
+cd ad-pilot
 
-php artisan boost:install
+# Install PHP dependencies (needed for the Sail binary)
+composer install
+
+cp .env.example .env
+
+# Start Sail services (app, PostgreSQL, Redis, Horizon, worker)
+./vendor/bin/sail up -d
+
+./vendor/bin/sail artisan key:generate
+./vendor/bin/sail artisan migrate --seed
+
+./vendor/bin/sail npm ci
+./vendor/bin/sail npm run build
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Open the Filament panel at [http://localhost:8081/admin](http://localhost:8081/admin) (or the `APP_URL` / `APP_PORT` from your `.env`).
+
+Configure OAuth and AI providers in `.env` (`GOOGLE_*`, `LINKEDIN_*`, `OPENROUTER_API_KEY`, `AI_PRIMARY_DRIVER`). Never commit real secrets.
+
+For isolated browser tests, copy `.env.testing` or use `.env.dusk.local` (gitignored) with `AI_PRIMARY_DRIVER=fake` and `DB_DATABASE=adpilot_testing`.
+
+---
+
+## Testing & Quality Assurance
+
+```bash
+# Unit / Feature / Integration (PHPUnit + ParaTest)
+./vendor/bin/sail artisan test --parallel
+
+# End-to-end browser suite (Laravel Dusk)
+./vendor/bin/sail dusk
+
+# Load / performance (requires a running app — adjust BASE_URL)
+k6 run -e BASE_URL=http://127.0.0.1:8081 load_test.js
+```
+
+CI runs the same stages on every push/PR to `main`, `master`, or `develop` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml). On Dusk failure, screenshots and console logs are uploaded as artifacts.
+
+Code style: Laravel Pint (`./vendor/bin/sail pint`).
+
+---
+
+## Project Structure (domain-driven)
+
+```text
+app/Domain/
+  AI/          # LLM contracts, drivers, jobs, action workflow
+  Ads/         # Campaigns, metrics, recommendations, ad drivers
+  Social/      # Connected accounts, OAuth, platform drivers
+  Reports/     # Analytics aggregation & AI reports
+  Subscription/# Plan tiers & quotas
+```
+
+See [`.cursorrules`](.cursorrules) for architecture rules (driver pattern, Horizon-only external I/O, encrypted tokens).
+
+---
 
 ## Contributing
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+We welcome contributions! Please read [CONTRIBUTING.md](CONTRIBUTING.md) for Conventional Commits, PR checklist, and local workflow expectations. Security issues: see [SECURITY.md](SECURITY.md).
 
-## Code of Conduct
+---
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## License & Credits
 
-## Security Vulnerabilities
+Licensed under the [MIT License](LICENSE).
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Maintained by the AdPilot contributors. Built on [Laravel](https://laravel.com), [Filament](https://filamentphp.com), and the broader open-source ecosystem.

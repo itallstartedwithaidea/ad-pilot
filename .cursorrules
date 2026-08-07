@@ -1,0 +1,193 @@
+# AdPilot — Enterprise AI SaaS Architecture Rules
+
+You are building an **AI-Driven Content Management, Analytics & Workflow Automation Platform**.
+Always apply this architecture when designing features, writing code, reviewing changes, or proposing structure.
+Prefer domain-driven design inside Laravel over fat controllers, untyped arrays, or vendor lock-in.
+
+---
+
+## Tech Stack (locked)
+
+- **App:** Laravel (Sail / Docker)
+- **DB:** PostgreSQL 18 (prefer `JSONB` for flexible payloads)
+- **Queue:** Redis + Laravel Horizon
+- **AI:** OpenRouter / Anthropic Claude via driver abstraction
+- **UI:** Blade (Dashboard, Actions UI, Reports)
+
+Do not introduce alternate stacks (e.g. MySQL, sync HTTP AI calls in controllers, Vue/React SPA) unless the user explicitly requests it.
+
+---
+
+## System Layers (Decoupled Engine Architecture)
+
+Respect these four layers. Do not collapse them.
+
+```text
+PRESENTATION LAYER
+  Blade — Dashboard, Actions UI, Reports
+        │
+APPLICATION CORE SERVICES
+  Action Workflow Engine | Report Generator | Platform Sync
+        │
+INFRASTRUCTURE LAYER
+  LLM Abstraction (Driver Pattern) | Social API Integration
+        │
+DATA & ASYNC PROCESSING LAYER
+  PostgreSQL 18 (JSONB) | Redis + Horizon (Job Queues)
+```
+
+### Layer rules
+
+1. **Presentation** — Controllers / Form Requests only; no LLM or social API calls here.
+2. **Application services** — Orchestrate workflows; depend on interfaces, not concrete drivers.
+3. **Infrastructure** — Drivers implement contracts; swap via config/env only.
+4. **Data / async** — Persist with Eloquent + JSONB; all external I/O runs in Horizon jobs.
+
+---
+
+## Required Directory Structure
+
+Place new domain logic under `app/Domain/`. Do not invent parallel folder trees.
+
+```text
+app/
+├── Domain/
+│   ├── AI/
+│   │   ├── Contracts/LLMProviderInterface.php
+│   │   ├── Drivers/OpenRouterDriver.php, AnthropicDriver.php
+│   │   ├── DTOs/AIRequestDTO.php, AIResponseDTO.php
+│   │   ├── Enums/ResponseType.php   # Passive | Actionable
+│   │   └── AIManager.php
+│   ├── Actions/
+│   │   ├── Enums/ActionStatus.php
+│   │   ├── Services/ActionWorkflowEngine.php
+│   │   └── DTOs/ActionPayloadDTO.php
+│   ├── Platforms/
+│   │   ├── Contracts/SocialPlatformInterface.php
+│   │   ├── Drivers/FacebookPlatformDriver.php, LinkedInPlatformDriver.php, YoutubePlatformDriver.php
+│   │   └── PlatformManager.php
+│   └── Reports/
+│       ├── Services/ReportGeneratorService.php
+│       └── Aggregators/AnalyticsDataAggregator.php
+├── Jobs/
+│   ├── ExecuteSocialPostJob.php
+│   ├── GenerateAiReportJob.php
+│   └── SyncPlatformAnalyticsJob.php
+└── Http/
+    ├── Controllers/AIController.php, ActionApprovalController.php, ConnectedAccountController.php
+    └── Requests/GenerateAIContentRequest.php
+```
+
+When adding code: put it in the matching domain module. Controllers stay thin and delegate to Domain services / managers.
+
+---
+
+## Core Design Patterns (mandatory)
+
+### A. Driver / Strategy — LLM & Platforms
+
+- Define strict contracts (`LLMProviderInterface`, `SocialPlatformInterface`).
+- Concrete drivers only: `OpenRouterDriver`, `AnthropicDriver`, platform drivers.
+- Resolve via managers (`AIManager`, `PlatformManager`).
+- Switch providers with env (e.g. `AI_PRIMARY_DRIVER`) — **never** hardcode a vendor in business logic.
+- Business/services code must type-hint interfaces, not driver classes.
+
+### B. State Machine — AI Action Workflow
+
+`ai_actions` lifecycle is human-in-the-loop. Enforce transitions; never skip approval for actionable work.
+
+```text
+[Draft] → [Pending Approval] → [Approved] → [Queued] → [Executed]
+                           ↘ [Rejected]           ↘ [Failed]
+```
+
+- Represent statuses with `ActionStatus` enum (not magic strings).
+- Transitions live in `ActionWorkflowEngine` only — not in controllers or jobs ad hoc.
+- Actionable outputs require approval before queue/execute.
+- Passive (text/report) outputs may stay non-executing but still use typed status/type enums.
+
+### C. DTOs — typed boundaries
+
+- Cross-service inputs/outputs use DTOs (`AIRequestDTO`, `AIResponseDTO`, `ActionPayloadDTO`, etc.).
+- Do **not** pass untyped arrays across Domain boundaries.
+- Prefer readonly/typed properties and explicit validation at the HTTP Request → DTO edge.
+
+---
+
+## Data Model Conventions
+
+### `connected_accounts`
+
+- Belongs to `user_id`; unique on `(user_id, platform, platform_account_id)`.
+- Store `platform`, `platform_account_id`, `account_name`, tokens, `expires_at`, `meta_data` (JSONB).
+- Encrypt `access_token` / `refresh_token` (and AI API keys) at rest via Eloquent encrypted casts.
+
+### `ai_actions`
+
+- Belongs to `user_id`; optional `connected_account_id`.
+- `type`: Passive | Actionable (`ResponseType`).
+- `status`: draft | pending_approval | approved | rejected | executed | failed (`ActionStatus`).
+- Flexible fields in `payload` JSONB; keep `content` as human-readable summary/text.
+- Index query paths: `(user_id, status)`, `(status, scheduled_at)`.
+- Prefer GIN indexes when querying inside JSONB.
+
+---
+
+## Engineering Standards & Security
+
+### Security
+
+- Encrypt OAuth tokens and AI API keys at rest (`encrypted` cast / `asEncryptedAttribute()`).
+- Never log raw tokens, API keys, or full OAuth secrets.
+- Keep secrets in `.env` / Sail secrets; never commit them.
+
+### Async & performance
+
+- **All** external network I/O (LLM inference, social API publish/sync) must run in **Horizon jobs**.
+- Controllers/services may dispatch jobs; they must not block on remote HTTP for publish/inference in the request cycle (except trivial local validation).
+- Jobs: `tries = 3`, exponential backoff for rate limits / transient failures.
+- Use Redis queues; configure workers via Sail `horizon` / `worker` services.
+
+### Resilience
+
+- Capture failures on `ai_actions.error_message` and move status to `failed` when execution fails.
+- Idempotent jobs where possible (safe retries for social posts / syncs).
+
+### Code quality
+
+- Prefer enums over string literals for platform names, action types, statuses, response types.
+- Prefer constructor injection and Laravel container bindings for drivers/managers.
+- Keep migrations PostgreSQL-aware (`jsonb`, proper indexes).
+- Match existing Laravel / project style; no drive-by refactors outside the task.
+
+---
+
+## Implementation Roadmap (follow phase order)
+
+| Phase | Focus | Status |
+| --- | --- | --- |
+| 1 | Environment & schema (Sail, Redis, Postgres, migrations) | Completed |
+| 2 | AI abstraction (`LLMProviderInterface`, drivers, `AIManager`) | Next |
+| 3 | Prompt engine & DTO contracts (Passive / Actionable JSON schemas) | Pending |
+| 4 | Action workflow engine (state machine + approval) | Pending |
+| 5 | Platform API drivers + Horizon jobs | Pending |
+| 6 | Analytics & AI reports | Pending |
+| 7 | Multi-tenancy, UI, tiers, rate limits, monitoring | Pending |
+
+When the user asks for a feature, implement it in the **current/next appropriate phase**. Do not skip ahead (e.g. platform UI before AI abstraction) unless they explicitly ask.
+
+Default next work when unspecified: **Phase 2 — AI Abstraction Layer**.
+
+---
+
+## Agent Behavior Checklist
+
+Before proposing or writing code, verify:
+
+1. Does this belong in `app/Domain/{AI|Actions|Platforms|Reports}`?
+2. Is external I/O behind an interface + driver + (usually) a Job?
+3. Are statuses/types enums, and transitions only via the workflow engine?
+4. Are tokens/keys encrypted? Are payloads JSONB + DTOs?
+5. Does this respect the current roadmap phase?
+
+If a request conflicts with this architecture, say so briefly and propose the architecture-compliant alternative.

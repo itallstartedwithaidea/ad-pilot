@@ -1,0 +1,266 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+    branches: [main, master, develop]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  APP_ENV: testing
+  APP_URL: http://127.0.0.1:8000
+  DB_CONNECTION: pgsql
+  DB_HOST: 127.0.0.1
+  DB_PORT: 5432
+  DB_DATABASE: adpilot_testing
+  DB_USERNAME: postgres
+  DB_PASSWORD: password
+  REDIS_HOST: 127.0.0.1
+  REDIS_PORT: 6379
+  QUEUE_CONNECTION: sync
+  CACHE_STORE: array
+  SESSION_DRIVER: database
+  AI_PRIMARY_DRIVER: fake
+  DUSK_DRIVER_URL: http://127.0.0.1:9515
+  # Optional repository secrets (fallbacks applied when preparing .env)
+  OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+  ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+  GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+  GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+  LINKEDIN_CLIENT_ID: ${{ secrets.LINKEDIN_CLIENT_ID }}
+  LINKEDIN_CLIENT_SECRET: ${{ secrets.LINKEDIN_CLIENT_SECRET }}
+
+jobs:
+  ci-pipeline:
+    name: CI Pipeline
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: adpilot_testing
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d adpilot_testing"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      # ── A. Checkout & cache ───────────────────────────────────────────────
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_pgsql, pgsql, redis, bcmath, mbstring, xml, curl, gd, zip, intl
+          coverage: none
+          tools: composer:v2
+          ini-values: memory_limit=512M
+
+      - name: Get Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v3
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      # ── B. Dependencies & app bootstrap ───────────────────────────────────
+      - name: Prepare environment files
+        run: |
+          set -euo pipefail
+          if [ -f .env.testing ]; then
+            cp .env.testing .env
+          else
+            cp .env.example .env
+          fi
+
+          set_env () {
+            local key="$1"
+            local value="$2"
+            if grep -q "^${key}=" .env; then
+              sed -i "s|^${key}=.*|${key}=${value}|" .env
+            else
+              echo "${key}=${value}" >> .env
+            fi
+          }
+
+          set_env APP_ENV testing
+          set_env APP_URL http://127.0.0.1:8000
+          set_env DB_CONNECTION pgsql
+          set_env DB_HOST 127.0.0.1
+          set_env DB_PORT 5432
+          set_env DB_DATABASE adpilot_testing
+          set_env DB_USERNAME postgres
+          set_env DB_PASSWORD password
+          set_env REDIS_HOST 127.0.0.1
+          set_env REDIS_PORT 6379
+          set_env QUEUE_CONNECTION sync
+          set_env CACHE_STORE array
+          set_env SESSION_DRIVER database
+          set_env AI_PRIMARY_DRIVER fake
+          set_env DUSK_DRIVER_URL http://127.0.0.1:9515
+          set_env GOOGLE_ADS_SANDBOX_ENABLED true
+          set_env SNAPCHAT_ADS_SANDBOX_ENABLED true
+          set_env TIKTOK_ADS_SANDBOX_ENABLED true
+          set_env X_SANDBOX_ENABLED true
+          set_env YOUTUBE_SANDBOX_ENABLED true
+          set_env GOOGLE_CLIENT_ID "${GOOGLE_CLIENT_ID:-test-google-client-id}"
+          set_env GOOGLE_CLIENT_SECRET "${GOOGLE_CLIENT_SECRET:-test-google-client-secret}"
+          set_env LINKEDIN_CLIENT_ID "${LINKEDIN_CLIENT_ID:-test-linkedin-client-id}"
+          set_env LINKEDIN_CLIENT_SECRET "${LINKEDIN_CLIENT_SECRET:-test-linkedin-client-secret}"
+          set_env OPENROUTER_API_KEY "${OPENROUTER_API_KEY:-test-openrouter-key}"
+          set_env ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY:-test-anthropic-key}"
+          set_env GOOGLE_ADS_DEVELOPER_TOKEN test-developer-token
+
+          cp .env .env.dusk.local
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: Build frontend assets
+        run: npm run build
+
+      - name: Generate application key
+        run: php artisan key:generate --force
+
+      - name: Sync Dusk environment key
+        run: |
+          set -euo pipefail
+          APP_KEY_VALUE="$(grep '^APP_KEY=' .env | cut -d= -f2-)"
+          if grep -q '^APP_KEY=' .env.dusk.local; then
+            sed -i "s|^APP_KEY=.*|APP_KEY=${APP_KEY_VALUE}|" .env.dusk.local
+          else
+            echo "APP_KEY=${APP_KEY_VALUE}" >> .env.dusk.local
+          fi
+
+      - name: Wait for PostgreSQL
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            if php -r 'try { new PDO("pgsql:host=127.0.0.1;port=5432;dbname=adpilot_testing", "postgres", "password"); exit(0); } catch (Throwable $e) { exit(1); }'; then
+              echo "PostgreSQL is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "PostgreSQL did not become ready in time" >&2
+          exit 1
+
+      - name: Run database migrations
+        run: php artisan migrate --force
+
+      # ── C. Backend unit & integration tests ───────────────────────────────
+      - name: Run PHPUnit suite (parallel)
+        run: php artisan test --parallel
+
+      # ── D. Laravel Dusk E2E ───────────────────────────────────────────────
+      - name: Install Google Chrome
+        run: |
+          set -euo pipefail
+          wget -q https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          sudo apt-get update -qq
+          sudo apt-get install -y ./google-chrome-stable_current_amd64.deb
+          google-chrome --version
+          rm -f google-chrome-stable_current_amd64.deb
+
+      - name: Install matching ChromeDriver
+        run: php artisan dusk:chrome-driver --detect
+
+      - name: Start Laravel development server
+        run: |
+          set -euo pipefail
+          php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel-serve.log 2>&1 &
+          echo $! > /tmp/laravel-serve.pid
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/ping >/dev/null; then
+              echo "Laravel server is ready"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Laravel server failed to start" >&2
+          cat /tmp/laravel-serve.log >&2 || true
+          exit 1
+
+      - name: Run Laravel Dusk E2E suite
+        run: php artisan dusk
+        env:
+          APP_URL: http://127.0.0.1:8000
+          DUSK_DRIVER_URL: http://127.0.0.1:9515
+
+      - name: Upload Dusk failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dusk-failure-${{ github.run_id }}
+          path: |
+            tests/Browser/screenshots
+            tests/Browser/console
+            /tmp/laravel-serve.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      # ── E. k6 performance & load testing ──────────────────────────────────
+      - name: Install k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Ensure Laravel server is still running
+        run: |
+          set -euo pipefail
+          if ! curl -fsS http://127.0.0.1:8000/ping >/dev/null; then
+            php artisan serve --host=127.0.0.1 --port=8000 > /tmp/laravel-serve.log 2>&1 &
+            echo $! > /tmp/laravel-serve.pid
+            sleep 3
+          fi
+          curl -fsS http://127.0.0.1:8000/ping
+
+      - name: Run k6 load test
+        run: k6 run load_test.js
+        env:
+          BASE_URL: http://127.0.0.1:8000
+
+      - name: Stop Laravel development server
+        if: always()
+        run: |
+          if [ -f /tmp/laravel-serve.pid ]; then
+            kill "$(cat /tmp/laravel-serve.pid)" || true
+          fi

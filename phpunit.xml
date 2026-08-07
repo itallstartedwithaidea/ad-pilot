@@ -11,6 +11,9 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
+        <testsuite name="Integration">
+            <directory>tests/Integration</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
@@ -23,13 +26,32 @@
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
-        <env name="DB_DATABASE" value="testing"/>
-        <env name="DB_URL" value=""/>
+        <env name="DB_CONNECTION" value="pgsql" force="false"/>
+        <env name="DB_HOST" value="pgsql" force="false"/>
+        <env name="DB_PORT" value="5432" force="false"/>
+        <env name="DB_DATABASE" value="testing" force="false"/>
+        <env name="DB_USERNAME" value="sail" force="false"/>
+        <env name="DB_PASSWORD" value="password" force="false"/>
+        <env name="DB_URL" value="" force="false"/>
         <env name="MAIL_MAILER" value="array"/>
-        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="QUEUE_CONNECTION" value="sync" force="false"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="GOOGLE_ADS_SANDBOX_ENABLED" value="true"/>
+        <env name="SNAPCHAT_ADS_SANDBOX_ENABLED" value="true"/>
+        <env name="TIKTOK_ADS_SANDBOX_ENABLED" value="true"/>
+        <env name="X_SANDBOX_ENABLED" value="true"/>
+        <env name="GOOGLE_CLIENT_ID" value="test-google-client-id"/>
+        <env name="GOOGLE_CLIENT_SECRET" value="test-google-client-secret"/>
+        <env name="GOOGLE_ADS_DEVELOPER_TOKEN" value="test-developer-token"/>
+        <env name="LINKEDIN_CLIENT_ID" value="test-linkedin-client-id"/>
+        <env name="LINKEDIN_CLIENT_SECRET" value="test-linkedin-client-secret"/>
+        <env name="OPENROUTER_API_KEY" value="test-openrouter-key"/>
+        <env name="ANTHROPIC_API_KEY" value="test-anthropic-key"/>
+        <env name="AI_PRIMARY_DRIVER" value="fake" force="false"/>
+        <env name="REDIS_HOST" value="redis" force="false"/>
+        <env name="REDIS_PORT" value="6379" force="false"/>
     </php>
 </phpunit>
