@@ -298,6 +298,8 @@ jobs:
         run: k6 run load_test.js
         env:
           BASE_URL: http://127.0.0.1:8000
+          CI: "true"
+          K6_CI: "1"
 
       - name: Stop Laravel development server
         if: always()
