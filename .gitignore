@@ -56,3 +56,7 @@ Homestead.json
 Homestead.yaml
 Thumbs.db
 *:Zone.Identifier
+
+# Python
+__pycache__/
+*.py[cod]
