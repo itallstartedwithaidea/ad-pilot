@@ -226,7 +226,8 @@ jobs:
           disown || true
 
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
+            if curl -fsS http://127.0.0.1:8000/up >/dev/null 2>&1 \
+              || curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
               echo "Laravel server is ready (pid=$(cat /tmp/laravel-serve.pid))"
               break
             fi
@@ -238,6 +239,7 @@ jobs:
             if [ "$i" -eq 60 ]; then
               echo "Laravel server failed to become ready" >&2
               cat /tmp/laravel-serve.log >&2 || true
+              tail -n 100 storage/logs/laravel.log >&2 || true
               exit 1
             fi
             sleep 1
@@ -264,14 +266,20 @@ jobs:
       - name: Ensure Laravel server is still running
         run: |
           set -euo pipefail
-          if ! curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
+
+          # Dusk DatabaseMigrations tears down schema; restore it for k6 (/admin/login needs sessions).
+          php artisan migrate --force
+
+          if ! curl -fsS http://127.0.0.1:8000/up >/dev/null 2>&1 \
+            && ! curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
             echo "Restarting Laravel server for k6..."
             nohup php artisan serve --host=127.0.0.1 --port=8000 --no-reload \
               > /tmp/laravel-serve.log 2>&1 &
             echo $! > /tmp/laravel-serve.pid
             disown || true
             for i in $(seq 1 30); do
-              if curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
+              if curl -fsS http://127.0.0.1:8000/up >/dev/null 2>&1 \
+                || curl -fsS http://127.0.0.1:8000/ping >/dev/null 2>&1; then
                 echo "Laravel server is ready"
                 exit 0
               fi
@@ -279,10 +287,12 @@ jobs:
             done
             echo "Laravel server failed to restart" >&2
             cat /tmp/laravel-serve.log >&2 || true
+            tail -n 100 storage/logs/laravel.log >&2 || true
             exit 1
           fi
+
           echo "Laravel server still healthy"
-          curl -fsS http://127.0.0.1:8000/ping
+          curl -fsS http://127.0.0.1:8000/up || curl -fsS http://127.0.0.1:8000/ping
 
       - name: Run k6 load test
         run: k6 run load_test.js
