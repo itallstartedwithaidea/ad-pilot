@@ -140,12 +140,19 @@ jobs:
           set_env TIKTOK_ADS_SANDBOX_ENABLED true
           set_env X_SANDBOX_ENABLED true
           set_env YOUTUBE_SANDBOX_ENABLED true
-          set_env GOOGLE_CLIENT_ID "${GOOGLE_CLIENT_ID:-test-google-client-id}"
-          set_env GOOGLE_CLIENT_SECRET "${GOOGLE_CLIENT_SECRET:-test-google-client-secret}"
-          set_env LINKEDIN_CLIENT_ID "${LINKEDIN_CLIENT_ID:-test-linkedin-client-id}"
-          set_env LINKEDIN_CLIENT_SECRET "${LINKEDIN_CLIENT_SECRET:-test-linkedin-client-secret}"
-          set_env OPENROUTER_API_KEY "${OPENROUTER_API_KEY:-test-openrouter-key}"
-          set_env ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY:-test-anthropic-key}"
+          # GitHub secrets that are unset become empty strings — treat empty as missing.
+          set_env GOOGLE_CLIENT_ID "${GOOGLE_CLIENT_ID:-}"
+          if [ -z "${GOOGLE_CLIENT_ID:-}" ]; then set_env GOOGLE_CLIENT_ID test-google-client-id; fi
+          set_env GOOGLE_CLIENT_SECRET "${GOOGLE_CLIENT_SECRET:-}"
+          if [ -z "${GOOGLE_CLIENT_SECRET:-}" ]; then set_env GOOGLE_CLIENT_SECRET test-google-client-secret; fi
+          set_env LINKEDIN_CLIENT_ID "${LINKEDIN_CLIENT_ID:-}"
+          if [ -z "${LINKEDIN_CLIENT_ID:-}" ]; then set_env LINKEDIN_CLIENT_ID test-linkedin-client-id; fi
+          set_env LINKEDIN_CLIENT_SECRET "${LINKEDIN_CLIENT_SECRET:-}"
+          if [ -z "${LINKEDIN_CLIENT_SECRET:-}" ]; then set_env LINKEDIN_CLIENT_SECRET test-linkedin-client-secret; fi
+          set_env OPENROUTER_API_KEY "${OPENROUTER_API_KEY:-}"
+          if [ -z "${OPENROUTER_API_KEY:-}" ]; then set_env OPENROUTER_API_KEY test-openrouter-key; fi
+          set_env ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY:-}"
+          if [ -z "${ANTHROPIC_API_KEY:-}" ]; then set_env ANTHROPIC_API_KEY test-anthropic-key; fi
           set_env GOOGLE_ADS_DEVELOPER_TOKEN test-developer-token
 
           cp .env .env.dusk.local

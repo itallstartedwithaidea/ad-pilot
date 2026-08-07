@@ -40,19 +40,33 @@ class ConnectedAccountsWorkflowTest extends DuskTestCase
         $this->browse(function (Browser $browser) use ($user): void {
             $browser->loginAs($user)
                 ->visit('/admin/connected-accounts')
-                ->waitForText('Connect Google Ads', 10)
-                ->assertSeeLink('Connect Google Ads')
-                ->clickLink('Connect Google Ads');
+                ->waitForText('Connect Google Ads', 10);
 
-            $browser->pause(1000);
+            $href = $browser->attribute('a[href*="social/google/redirect"]', 'href');
+            $this->assertNotEmpty($href);
+            $this->assertStringContainsString('/social/google/redirect', (string) $href);
+
+            $browser->click('a[href*="social/google/redirect"]')
+                ->pause(1500);
 
             $url = $browser->driver->getCurrentURL();
+
+            // With real/test credentials Socialite sends the browser to Google.
+            // With empty credentials the controller returns to Connected Accounts + flash.
+            $oauthProvider = str_contains($url, 'accounts.google.com')
+                || str_contains($url, 'google.com/o/oauth2')
+                || str_contains($url, '/social/google/redirect');
+            $oauthUnavailable = str_contains($url, '/admin/connected-accounts');
+
             $this->assertTrue(
-                str_contains($url, 'accounts.google.com')
-                    || str_contains($url, '/social/google/redirect')
-                    || str_contains($url, 'google'),
-                "Expected Google OAuth redirect, got [{$url}]"
+                $oauthProvider || $oauthUnavailable,
+                "Expected Google OAuth start or Connected Accounts fallback, got [{$url}]"
             );
+
+            if ($oauthUnavailable && ! $oauthProvider) {
+                $browser->waitForText('Google OAuth is not configured', 8)
+                    ->assertSee('Google OAuth is not configured');
+            }
         });
     }
 
